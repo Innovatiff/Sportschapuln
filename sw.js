@@ -1,9 +1,12 @@
 /* Guarda la app para que abra sin señal: primero la red, y si no hay, lo último que se guardó */
-const CACHE = 'chapulin-v1';
-const FILES = ['telefono.html', 'computadora.html', 'shared/base.css', 'shared/icons.js', 'shared/core.js', 'telefono/app.css', 'telefono/app.js', 'computadora/app.css', 'computadora/app.js', 'iconos/icono.svg'];
+const CACHE = 'chapulin-v2';
+const FILES = ['./', 'telefono/', 'computadora/', 'shared/entrada.js', 'shared/base.css', 'shared/icons.js', 'shared/core.js', 'shared/piezas.js', 'shared/letra/archivo.woff2', 'telefono/app.css', 'telefono/app.js', 'telefono/manifest.webmanifest', 'computadora/app.css', 'computadora/app.js', 'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png'];
+// /telefono, /telefono/ y /telefono/index.html son la misma página
+const page = u => { const p = u.pathname.replace(/index\.html$/, ''); return u.origin + (p.endsWith('/') ? p : p + '/'); };
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request)));
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  const key = e.request.mode === 'navigate' ? page(u) : e.request;
+  e.respondWith(fetch(e.request).then(r => { if (r.ok && !r.redirected) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(key, copy))); } return r; }).catch(async () => await caches.match(key) || Response.error()));
 });

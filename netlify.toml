@@ -1,0 +1,22 @@
+# Sitio de archivos sueltos: no hay nada que instalar ni compilar
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # Es una demostración: que no salga en Google. Quitar esta línea cuando sea el sitio de verdad
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/shared/letra/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
