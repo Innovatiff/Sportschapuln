@@ -1,0 +1,311 @@
+/* Versión de teléfono: pestañas, pantallas que se apilan, hojas que suben, teclado propio y deslizar para cobrar */
+{
+  const { esc, money, plural, sum, DIA, DIAL, STATUS, act } = SC, { i, garment, logo } = ICON;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const stackEl = $('#stack'), tabsEl = $('#tabs'), sheetEl = $('#sheet'), shade = $('#shade'), toastEl = $('#toast'), splash = $('#splash');
+  const buzz = n => { try { navigator.vibrate?.(n); } catch { } };
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  const TABS = [['inicio', 'Inicio', 'home'], ['cobros', 'Cobros', 'cash'], ['clientes', 'Clientes', 'users'], ['inventario', 'Inventario', 'box'], ['mas', 'Más', 'more']];
+  const PARENT = { cliente: 'clientes', compania: 'companias', companias: 'mas', ventas: 'mas', reportes: 'mas', ajustes: 'mas', conteo: 'inventario', movimiento: 'inventario', vender: 'inicio', nota: 'vender' };
+  const emptySale = () => ({ clientId: '', items: [], down: '', weeks: SC.S.settings.weeks, method: 'Efectivo', credit: true });
+  const nextDay = () => { const t = SC.dow(SC.today()), days = SC.S.companies.map(c => c.day).sort((a, b) => a - b); return days.find(d => d >= t) ?? days[0]; };
+  let ui = { pay: { day: nextDay(), f: 'faltan' }, wk: SC.thisWeek(), cli: { q: '', f: 'todos' }, inv: { q: '', brand: '' }, cat: { q: '', brand: '' }, sale: emptySale(), ci: null, amt: '', fresh: true, method: 'Efectivo', range: 6, sheet: null };
+
+  /* ---------- Piezas ---------- */
+  const pill = (k, t) => { const s = STATUS[k]; return `<span class="pill ${s.c}">${i(s.i)}${t || s.t}</span>`; };
+  const lateTag = c => c.balance <= 0 ? pill('none') : c.late ? `<span class="pill late">${i('alert')}${plural(c.late, 'semana', 'semanas')}</span>` : pill('ahead');
+  const btn = (t, a, o = {}) => `<button type="button" class="btn ${o.c || ''}" data-act="${a}" ${o.d || ''}>${o.i ? i(o.i) : ''}${t}</button>`;
+  const opts = (list, val) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const chips = (g, list, val) => `<div class="chips" role="group">${list.map(([v, t, n]) => `<button type="button" data-act="chip" data-g="${g}" data-v="${esc(v)}" aria-pressed="${String(v) === String(val)}">${esc(t)}${n != null ? ` <i>${n}</i>` : ''}</button>`).join('')}</div>`;
+  const seg = (g, list, val) => `<div class="seg" role="group">${list.map(([v, t]) => `<button type="button" data-act="chip" data-g="${g}" data-v="${esc(v)}" aria-pressed="${String(v) === String(val)}">${t}</button>`).join('')}</div>`;
+  const find = (id, val, ph) => `<label class="find">${i('search')}<input id="${id}" type="search" enterkeyhint="search" value="${esc(val)}" placeholder="${ph}" aria-label="${ph}" autocomplete="off"></label>`;
+  const meter = (p, c = '') => `<div class="meter ${c}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
+  const empty = (t, s) => `<div class="empty">${logo()}<b>${t}</b><p>${s}</p></div>`;
+  const row = (o) => `<li><button type="button" class="row" data-act="${o.a}" ${o.d || ''}>${o.l || ''}<span class="t"><b>${o.t}</b>${o.s ? `<small>${o.s}</small>` : ''}</span>${o.r ? `<span class="e">${o.r}</span>` : ''}${o.go === 0 ? '' : i('right', 'go')}</button></li>`;
+  const ava = c => `<span class="ava">${SC.initials(c.name)}</span>`, wear = p => `<span class="wear">${garment(p.cat)}</span>`;
+  const nice = v => { const p = 10 ** Math.floor(Math.log10(v || 1)); return [1, 2, 3, 4, 6, 8, 10].map(k => k * p).find(x => x >= v) || v; };
+  const sg = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x);
+
+  function weekChart(weeks) {
+    const rows = weeks.map(w => ({ w, ...SC.weekTotals(w) })), top = nice(Math.max(...rows.map(r => Math.max(r.collected, r.goal))));
+    const say = r => `${SC.weekLabel(r.w)}: cobraste <b>${money(r.collected)}</b> de ${money(r.goal)}`;
+    return `<div class="legend"><span><i class="sw"></i>Cobrado</span><span><i class="ln"></i>Cuotas</span></div><div class="cols"><div class="grid">${[1, .5, 0].map(t => `<span><em class="num">${money(top * t)}</em></span>`).join('')}</div>${rows.map((r, n) => `<button type="button" class="col" data-act="bar" data-t="${esc(say(r))}" aria-pressed="${n === rows.length - 1}" aria-label="${esc(say(r).replace(/<\/?b>/g, ''))}"><span class="plot"><i class="bar" style="height:${r.collected / top * 100}%"></i><i class="goal" style="bottom:${r.goal / top * 100}%"></i></span><small>${SC.shortDate(r.w)}</small></button>`).join('')}</div><p class="read" aria-live="polite">${say(rows[rows.length - 1])}</p>`;
+  }
+  const hbars = rows => { const max = Math.max(...rows.map(r => r.v), 1); return `<ul class="hbars">${rows.map(r => `<li><span>${esc(r.t)}<b class="num">${money(r.v)}</b></span><i style="width:${r.v / max * 100}%"></i></li>`).join('')}</ul>`; };
+
+  /* ---------- Pantallas ---------- */
+  const V = {};
+  V.inicio = () => {
+    const t = SC.weekTotals(), T = SC.totals(), cos = SC.companies(), td = SC.dow(SC.today()), low = SC.products().filter(p => p.low).sort((a, b) => a.total - b.total), day = nextDay(), dc = SC.draft().done.length, np = SC.S.products.length, closed = SC.countDone();
+    const today = cos.filter(c => c.day === day), due = today.flatMap(c => c.list.filter(x => x.pending));
+    return {
+      home: 1, title: 'Sports El Chapulín',
+      hero: `<div class="brand">${logo()}<span><b>Sports</b><b>El Chapulín</b></span></div><p>Cobrado esta semana</p><div class="fig big">${money(t.collected)}</div>${meter(t.pct, 'on')}<p>${t.pending ? `Faltan <b>${money(t.pending)}</b> de ${plural(t.dueN - t.paidN, 'persona', 'personas')}` : 'Ya pagaron todos los que tocaban'}</p>
+        <div class="quick">${[['Cobrar', 'cash', 'pay'], ['Vender', 'bag', 'go', 'vender'], ['Cliente', 'users', 'edit-client'], ['Entrada', 'truck', 'stock-pick']].map(([n, ic, a, to]) => `<button type="button" data-act="${a}" ${to ? `data-to="${to}"` : ''}><span>${i(ic)}</span>${n}</button>`).join('')}</div>`,
+      body: `<div class="duo"><button type="button" data-act="debt"><small>Te deben</small><b class="fig">${money(T.owed)}</b><small>${plural(T.debtors, 'cliente', 'clientes')}</small></button><button type="button" data-act="late"><small>Atrasado</small><b class="fig lt">${money(T.arrears)}</b><small>${plural(T.lateN, 'cliente', 'clientes')}</small></button></div>
+        <section><h2>Ruta de la semana</h2><div class="route">${cos.map(c => `<button type="button" data-act="route" data-id="${c.day}" class="${c.day === td ? 'today' : ''}"><span>${c.day === td ? 'Hoy' : DIAL[c.day]}</span><b>${esc(c.name)}</b><small class="num">${money(c.collected)} de ${money(c.goal)}</small>${meter(c.pct, c.day === td ? 'on' : '')}</button>`).join('')}</div></section>
+        <section><header><h2>${day === td ? 'Te toca cobrar hoy' : `Sigue el ${DIAL[day].toLowerCase()}`}</h2><button type="button" class="lk" data-act="route" data-id="${day}">Ver todos</button></header>${due.length ? `<ul class="list">${due.slice(0, 4).map(c => payRow(c)).join('')}</ul>` : `<p class="blank">Ya no falta nadie en ${esc(today.map(c => c.name).join(' y '))}.</p>`}</section>
+        <section><h2>Cobrado por semana</h2>${weekChart(SC.lastWeeks(6))}</section>
+        <section><header><h2>Inventario</h2><button type="button" class="lk" data-act="go" data-to="inventario">Ver todo</button></header><button type="button" class="cta" data-act="go" data-to="conteo">${i('clip')}<span><b>${closed ? 'Conteo de la semana listo' : 'Conteo de la semana'}</b><small>${closed ? `${closed.products} productos contados` : `${dc} de ${np} productos contados`}</small></span>${i('right', 'go')}</button><ul class="list">${low.slice(0, 4).map(p => row({ a: 'product', d: `data-id="${p.id}"`, l: wear(p), t: esc(p.name), s: esc(p.brand), r: `<span class="pill ${p.out ? 'late' : 'warn'}">${i('alert')}${p.out ? 'Agotado' : `Quedan ${p.total}`}</span>`, go: 0 })).join('')}</ul></section>
+        <p class="foot">Demostración con datos de muestra</p>`,
+    };
+  };
+  /* Fila que se cobra al deslizar */
+  const payRow = (c, w) => { const q = w ? SC.week(c.id, w) : c, can = q.pending > 0; return `<li class="${can ? 'sw' : ''}" data-id="${c.id}" ${w ? `data-w="${w}"` : ''} data-amt="${q.pending}">${can ? `<div class="under">${i('check')}Cobrar ${money(q.pending)}</div>` : ''}<button type="button" class="row" data-act="${can ? 'pay' : 'client'}" data-id="${c.id}" ${w ? `data-w="${w}"` : ''}>${ava(c)}<span class="t"><b>${esc(c.name)}</b><small>${c.late ? `<span class="lt">Debe ${plural(c.late, 'semana', 'semanas')}</span>` : `Saldo ${money(c.balance)}`}</small></span><span class="e"><b class="num">${money(can ? q.pending : q.paid)}</b>${pill(q.status)}</span></button></li>`; };
+
+  V.cobros = () => {
+    const f = ui.pay, w = ui.wk, now = SC.thisWeek(), t = SC.weekTotals(w), cos = SC.companies(w), days = [...new Set(cos.map(c => c.day))].sort((a, b) => a - b), td = SC.dow(SC.today());
+    if (f.day !== 'todos' && !days.includes(Number(f.day))) f.day = 'todos';
+    const show = cos.filter(c => f.day === 'todos' || c.day === Number(f.day)), all = show.flatMap(c => c.list.map(x => ({ ...x, q: SC.week(x.id, w) }))).filter(x => x.q.quota || x.q.paid), due = all.filter(x => x.q.pending > 0), ok = all.filter(x => !x.q.pending), list = f.f === 'faltan' ? due : ok;
+    return {
+      title: 'Cobros', right: `<button type="button" data-act="pay" aria-label="Registrar un pago">${i('plus')}</button>`,
+      hero: `<div class="wk"><button type="button" data-act="wk" data-n="-1" aria-label="Semana anterior">${i('left')}</button><div><b>${SC.weekName(w)}</b><small>${SC.weekLabel(w)}</small></div><button type="button" data-act="wk" data-n="1" aria-label="Semana siguiente" ${w >= now ? 'disabled' : ''}>${i('right')}</button></div><div class="wp"><p><b class="fig">${money(t.collected)}</b> de ${money(t.goal)}</p><p>${t.paidN} de ${t.dueN} pagaron</p></div>${meter(t.pct, 'on')}`,
+      body: `<div class="days" role="group">${['todos', ...days].map(d => `<button type="button" data-act="chip" data-g="pay.day" data-v="${d}" aria-pressed="${String(d) === String(f.day)}"><b>${d === 'todos' ? 'Todo' : DIA[d]}</b><small>${d === 'todos' ? days.length + ' días' : SC.parseDay(SC.addDays(w, d))}</small>${d === td && w === now ? '<i></i>' : ''}</button>`).join('')}</div>
+        ${seg('pay.f', [['faltan', `Faltan ${due.length}`], ['pagaron', `Pagaron ${ok.length}`]], f.f)}
+        ${show.map(co => { const l = list.filter(c => c.companyId === co.id); return l.length ? `<section class="grp"><header><button type="button" data-act="company" data-id="${co.id}"><h2>${esc(co.name)}</h2><small>${i('pin')}${esc(co.place)}</small></button><span class="num"><b>${money(co.collected)}</b> de ${money(co.goal)}</span></header><ul class="list">${l.map(c => payRow(c, w)).join('')}</ul></section>` : ''; }).join('') || (f.f === 'faltan' ? empty('¡Ya cobraste todo!', 'No falta nadie en esta parte de la ruta.') : empty('Todavía nadie paga', 'Los pagos que registres aparecerán aquí.'))}
+        ${f.f === 'faltan' && due.length ? `<p class="hint">${i('right')}Desliza un nombre a la derecha para cobrar su cuota</p>` : ''}`,
+    };
+  };
+
+  V.clientes = () => {
+    const f = ui.cli, q = SC.norm(f.q), all = SC.clients(), F = { todos: () => true, deben: c => c.balance > 0, atrasados: c => c.late > 0, limpios: c => c.balance <= 0 }, az = f.f === 'todos' || f.f === 'limpios';
+    let l = all.filter(c => F[f.f](c) && (!q || SC.norm(`${c.name} ${c.phone} ${c.company?.name}`).includes(q))); if (!az) l = l.sort((a, b) => f.f === 'atrasados' ? b.arrears - a.arrears : b.balance - a.balance);
+    const r = c => row({ a: 'client', d: `data-id="${c.id}"`, l: ava(c), t: esc(c.name), s: esc(c.company?.name || ''), r: `<b class="num">${money(c.balance)}</b>${c.late ? `<small class="lt">${f.f === 'atrasados' ? `${money(c.arrears)} atrasado` : plural(c.late, 'semana', 'semanas')}</small>` : ''}`, go: 0 });
+    const letters = [...new Set(l.map(c => SC.norm(c.name)[0].toUpperCase()))];
+    return {
+      title: 'Clientes', right: `<button type="button" data-act="edit-client" aria-label="Nuevo cliente">${i('plus')}</button>`, hero: find('cli-q', f.q, 'Nombre, teléfono o compañía'),
+      body: `${chips('cli.f', [['todos', 'Todos', all.length], ['deben', 'Con saldo', all.filter(F.deben).length], ['atrasados', 'Atrasados', all.filter(F.atrasados).length], ['limpios', 'Sin deuda', all.filter(F.limpios).length]], f.f)}
+        ${!l.length ? empty('No encontramos a nadie', 'Revisa el nombre o quita el filtro.') : az ? letters.map(k => `<h3 class="abc">${k}</h3><ul class="list">${l.filter(c => SC.norm(c.name)[0].toUpperCase() === k).map(r).join('')}</ul>`).join('') : `<ul class="list">${l.map(r).join('')}</ul>`}`,
+    };
+  };
+
+  V.cliente = id => {
+    const c = SC.client(id); if (!c) return { title: 'Cliente', body: empty('Este cliente ya no está', 'Regresa a tu lista de clientes.') };
+    const wks = SC.lastWeeks(8);
+    return {
+      title: esc(c.name), right: `<button type="button" data-act="edit-client" data-id="${c.id}" aria-label="Editar">${i('edit')}</button>`,
+      hero: `<p>${esc(c.company?.name || 'Sin compañía')}</p><div class="sal"><div><small>Saldo</small><div class="fig big">${money(c.balance)}</div></div>${lateTag(c)}</div>${c.sold ? `${meter((c.sold - c.balance) / c.sold * 100, 'on')}<p>Ha pagado ${money(c.sold - c.balance)} de ${money(c.sold)}</p>` : ''}
+        <div class="quick"><button type="button" data-act="pay" data-id="${c.id}" ${c.balance > 0 ? '' : 'disabled'}><span>${i('cash')}</span>Cobrar</button><button type="button" data-act="sell" data-id="${c.id}"><span>${i('bag')}</span>Vender</button><button type="button" data-act="remind" data-id="${c.id}" ${c.balance > 0 ? '' : 'disabled'}><span>${i('chat')}</span>Recordar</button><a href="tel:${esc(c.phone.replace(/\D/g, ''))}"><span>${i('phone')}</span>Llamar</a></div>`,
+      body: `${c.notes ? `<p class="note">${esc(c.notes)}</p>` : ''}<dl class="facts"><div><dt>Teléfono</dt><dd class="num">${esc(c.phone)}</dd></div>${c.balance > 0 ? `<div><dt>Cuota por semana</dt><dd class="num">${money(c.quota || c.nextQ)}</dd></div>` : ''}${c.arrears ? `<div><dt>Atrasado</dt><dd class="num lt">${money(c.arrears)}</dd></div>` : ''}</dl>
+        ${c.sold ? `<section><h2>Últimas 8 semanas</h2><ol class="punch">${wks.map(w => { const q = SC.week(c.id, w), k = q.status, n = k === 'none' || (k === 'ahead' && !q.paid); return `<li class="${n ? 'no' : STATUS[k].c}"><small>${SC.shortDate(w)}</small>${n ? '<span>–</span>' : i(STATUS[k].i)}<b class="num">${n ? '' : money(k === 'pending' || k === 'missed' ? q.quota : q.paid)}</b></li>`; }).join('')}</ol></section>` : ''}
+        <section><h2>Pagos</h2>${c.payments.length ? `<ul class="log">${c.payments.slice(0, 10).map(p => `<li><span><b>${SC.relDate(p.date)}</b><small>${p.kind === 'enganche' ? 'Enganche' : 'Abono'}, ${esc(p.method)}</small></span><b class="num">${money(p.amount)}</b>${p.kind === 'abono' ? `<button type="button" data-act="unpay" data-id="${p.id}" aria-label="Borrar este pago">${i('trash')}</button>` : '<i></i>'}</li>`).join('')}</ul>` : '<p class="blank">Todavía no hay pagos.</p>'}</section>
+        <section><h2>Compras</h2>${c.sales.length ? `<ul class="log two">${c.sales.map(v => `<li><span>${v.items.map(x => `<b>${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}</b> ${esc(x.brand)}`).join('<br>')}<small>${SC.relDate(v.date)}, ${v.weeks ? `${v.weeks} semanas de ${money(v.quota)}` : 'de contado'}</small></span><b class="num">${money(v.total)}</b></li>`).join('')}</ul>` : '<p class="blank">Todavía no ha comprado.</p>'}</section>
+        ${btn('Borrar cliente', 'del-client', { c: 'text', i: 'trash', d: `data-id="${c.id}"` })}`,
+    };
+  };
+
+  V.companias = () => { const cos = [...SC.companies()].sort((a, b) => b.owed - a.owed); return { title: 'Compañías', right: `<button type="button" data-act="edit-company" aria-label="Nueva compañía">${i('plus')}</button>`, body: `<ul class="cos">${cos.map(c => `<li><button type="button" data-act="company" data-id="${c.id}"><span><b>${esc(c.name)}</b><small>${DIAL[c.day]}, ${plural(c.list.length, 'cliente', 'clientes')}</small></span><span class="e"><b class="fig">${money(c.owed)}</b>${c.arrears ? `<small class="lt">${money(c.arrears)} atrasado</small>` : '<small>Al corriente</small>'}</span>${meter(c.owed / (cos[0].owed || 1) * 100)}</button></li>`).join('')}</ul>` }; };
+  V.compania = id => { const c = SC.company(id); if (!c) return { title: 'Compañía', body: empty('Esta compañía ya no está', 'Regresa a la lista.') }; return {
+    title: esc(c.name), right: `<button type="button" data-act="edit-company" data-id="${c.id}" aria-label="Editar">${i('edit')}</button>`, hero: `<p class="ic">${i('clock')}${DIAL[c.day]}</p><p class="ic">${i('pin')}${esc(c.place)}</p><div class="sal"><div><small>Te deben</small><div class="fig big">${money(c.owed)}</div></div></div>${meter(c.pct, 'on')}<p>Esta semana van ${money(c.collected)} de ${money(c.goal)}</p>`,
+    body: `<ul class="list">${[...c.list].sort((a, b) => b.balance - a.balance).map(x => row({ a: 'client', d: `data-id="${x.id}"`, l: ava(x), t: esc(x.name), s: esc(x.phone), r: `<b class="num">${money(x.balance)}</b>${x.quota ? pill(x.status) : lateTag(x)}`, go: 0 })).join('')}</ul>${btn('Agregar cliente aquí', 'edit-client', { c: 'soft', i: 'plus', d: `data-co="${c.id}"` })}` }; };
+
+  const brandChips = (g, v) => chips(g, [['', 'Todas'], ...SC.brands().map(b => [b.brand, b.brand])], v);
+  V.inventario = () => {
+    const f = ui.inv, q = SC.norm(f.q), all = SC.products(), l = all.filter(p => (!f.brand || p.brand === f.brand) && (!q || SC.norm(`${p.name} ${p.brand} ${p.cat}`).includes(q))), closed = SC.countDone(), d = SC.draft().done.length;
+    return {
+      title: 'Inventario', right: `<button type="button" data-act="edit-product" aria-label="Nuevo producto">${i('plus')}</button>`, hero: find('inv-q', f.q, 'Buscar producto o marca'),
+      body: `<button type="button" class="cta" data-act="go" data-to="conteo">${i('clip')}<span><b>${closed && !d ? 'Conteo de la semana listo' : 'Conteo de la semana'}</b><small>${closed && !d ? `Cerrado ${SC.relDate(closed.date).toLowerCase()}` : `${d} de ${all.length} productos contados`}</small>${closed && !d ? '' : meter(d / all.length * 100)}</span>${i('right', 'go')}</button>
+        <button type="button" class="cta" data-act="go" data-to="movimiento">${i('truck')}<span><b>Movimiento por marca</b><small>Lo que entró, se vendió y quedó</small></span>${i('right', 'go')}</button>
+        ${brandChips('inv.brand', f.brand)}<p class="sumline"><b class="num">${sum(l, p => p.total)}</b> piezas, valen <b class="num">${money(sum(l, p => p.total * p.price))}</b></p>
+        ${l.length ? `<ul class="list">${l.map(p => row({ a: 'product', d: `data-id="${p.id}"`, l: wear(p), t: esc(p.name), s: `${esc(p.brand)}, ${money(p.price)}`, r: p.low ? `<span class="pill ${p.out ? 'late' : 'warn'}">${i('alert')}${p.out ? 'Agotado' : p.total}</span>` : `<b class="num">${p.total}</b>`, go: 0 })).join('')}</ul>` : empty('No hay productos así', 'Prueba con otra marca.')}`,
+    };
+  };
+  V.conteo = () => {
+    const all = SC.products(), d = SC.draft(), closed = SC.countDone(), n = d.done.length;
+    if (closed && !n && !ui.recount) { const h = [...SC.S.counts].sort((a, b) => b.week.localeCompare(a.week)); return { title: 'Conteo', body: `<div class="won">${i('check')}<h2>El conteo de esta semana está cerrado</h2><p>Diferencia de ${sg(closed.diff)} ${Math.abs(closed.diff) === 1 ? 'pieza' : 'piezas'} (${money(closed.value)}).</p>${btn('Contar otra vez', 'recount', { c: 'soft' })}</div><section><h2>Conteos anteriores</h2><ul class="log two">${h.map(c => `<li><span><b>${SC.weekLabel(c.week)}</b><small>${c.lines.map(x => { const p = SC.by('products', x.pid); return p ? `${esc(p.name)} ${esc(p.brand)} ${sg(x.diff)}` : ''; }).filter(Boolean).join(', ') || 'Todo cuadró'}</small></span><b class="num">${sg(c.diff)}</b></li>`).join('')}</ul></section>` }; }
+    if (ui.ci == null) { const k = all.findIndex(p => !d.done.includes(p.id)); ui.ci = k < 0 ? all.length : k; }
+    if (ui.ci >= all.length) {
+      const lines = SC.countLines(), left = all.length - n;
+      return { title: 'Conteo', prog: n / all.length * 100, body: `<section class="sumc"><h2>${left ? `Faltan ${left} productos` : 'Terminaste de contar'}</h2><p>${lines.length ? 'Estas tallas no cuadraron:' : 'Todo lo que contaste está completo.'}</p><ul class="log two">${lines.map(l => { const p = SC.by('products', l.pid); return `<li><span><b>${esc(p.name)}</b><small>${esc(p.brand)}, talla ${esc(l.size)}. Debía haber ${p.stock[l.size]}.</small></span><b class="num ${l.diff < 0 ? 'lt' : ''}">${sg(l.diff)}</b></li>`; }).join('')}</ul>${left ? btn(`Contar los ${left} que faltan`, 'count-left', { c: 'soft' }) : ''}</section>`, bottom: `<button type="button" class="btn soft" data-act="ci" data-n="-1">Regresar</button><button type="button" class="btn" data-act="close-count" ${n ? '' : 'disabled'}>${i('check')}Cerrar conteo</button>` };
+    }
+    const p = all[ui.ci], done = d.done.includes(p.id);
+    return {
+      title: 'Conteo', prog: n / all.length * 100, right: `<button type="button" class="tx" data-act="ci-end">Terminar</button>`,
+      body: `<div class="card"><p class="dim">Producto ${ui.ci + 1} de ${all.length}${done ? ', ya contado' : ''}</p><span class="wear xl">${garment(p.cat)}</span><h2>${esc(p.name)}</h2><p>${esc(p.brand)}</p><ul class="cz">${Object.keys(p.stock).map(z => { const v = SC.counted(p.id, z), df = v - p.stock[z]; return `<li class="${df ? 'df' : ''}"><span><b>${esc(z)}</b><small>${df ? `${sg(df)}, debía haber ${p.stock[z]}` : `Debe haber ${p.stock[z]}`}</small></span><button type="button" data-act="cnt" data-id="${p.id}" data-z="${esc(z)}" data-n="-1" aria-label="Uno menos">${i('minus')}</button><b class="fig num">${v}</b><button type="button" data-act="cnt" data-id="${p.id}" data-z="${esc(z)}" data-n="1" aria-label="Uno más">${i('plus')}</button></li>`; }).join('')}</ul></div>`,
+      bottom: `<button type="button" class="btn soft" data-act="ci" data-n="-1" ${ui.ci ? '' : 'disabled'} aria-label="Producto anterior">${i('left')}</button><button type="button" class="btn" data-act="cnt-next" data-id="${p.id}">${i('check')}${Object.keys(p.stock).some(z => SC.counted(p.id, z) !== p.stock[z]) ? 'Guardar y seguir' : 'Está completo, seguir'}</button>`,
+    };
+  };
+  V.movimiento = () => { const w = ui.wk, b = SC.brands(w), now = SC.thisWeek(); return { title: 'Movimiento', hero: `<div class="wk"><button type="button" data-act="wk" data-n="-1" aria-label="Semana anterior">${i('left')}</button><div><b>${SC.weekName(w)}</b><small>${SC.weekLabel(w)}</small></div><button type="button" data-act="wk" data-n="1" aria-label="Semana siguiente" ${w >= now ? 'disabled' : ''}>${i('right')}</button></div>`,
+    body: `<table class="mov"><thead><tr><th>Marca</th><th>Había</th><th>Entró</th><th>Vendió</th><th>Quedó</th></tr></thead><tbody>${b.map(x => `<tr><th>${esc(x.brand)}${x.adj ? `<small>Ajuste ${sg(x.adj)}</small>` : ''}</th><td>${x.open}</td><td>${x.entered ? '+' + x.entered : 0}</td><td>${x.sold ? '−' + x.sold : 0}</td><td><b>${x.close}</b></td></tr>`).join('')}</tbody><tfoot><tr><th>Total</th>${['open', 'entered', 'sold', 'close'].map(k => { const n = sum(b, x => x[k]); return `<td>${k === 'entered' && n ? '+' : k === 'sold' && n ? '−' : ''}${n}</td>`; }).join('')}</tr></tfoot></table>` }; };
+
+  V.ventas = () => ({ title: 'Ventas', right: `<button type="button" data-act="go" data-to="vender" aria-label="Nueva venta">${i('plus')}</button>`, body: `<ul class="log two sales">${SC.sales().slice(0, 40).map(v => `<li ${v.client ? `data-act="client" data-id="${v.clientId}" role="button" tabindex="0"` : ''}><span><b>${v.client ? esc(v.client.name) : 'Venta al público'}</b><small>${v.items.map(x => `${x.qty > 1 ? x.qty + ' × ' : ''}${esc(x.name)}`).join(', ')}</small><small>${SC.relDate(v.date)}, ${v.weeks ? `${v.weeks} semanas de ${money(v.quota)}` : 'de contado'}</small></span><b class="num">${money(v.total)}</b></li>`).join('')}</ul>` });
+
+  const cartQty = (pid, z) => sum(ui.sale.items.filter(x => x.pid === pid && (z == null || x.size === z)), x => x.qty);
+  const saleTotals = () => { const s = ui.sale, total = sum(s.items, x => x.price * x.qty), down = s.credit ? Math.min(Number(s.down) || 0, total) : total, weeks = s.credit ? Number(s.weeks) : 0; return { total, down, weeks, n: sum(s.items, x => x.qty), quota: SC.quotaFor(total - down, weeks) }; };
+  V.vender = () => { const f = ui.cat, q = SC.norm(f.q), t = saleTotals(), l = SC.products().filter(p => (!f.brand || p.brand === f.brand) && (!q || SC.norm(`${p.name} ${p.brand} ${p.cat}`).includes(q))); return { title: 'Nueva venta', hero: find('cat-q', f.q, 'Buscar producto o marca'),
+    body: `${brandChips('cat.brand', f.brand)}<div class="cat">${l.map(p => { const n = cartQty(p.id); return `<button type="button" data-act="pick" data-id="${p.id}" ${p.out ? 'disabled' : ''}><span class="wear xl">${garment(p.cat)}</span>${n ? `<em class="num">${n}</em>` : ''}<b>${esc(p.name)}</b><small>${esc(p.brand)}</small><strong class="num">${p.out ? 'Agotado' : money(p.price)}</strong></button>`; }).join('')}</div>`,
+    bottom: t.n ? `<button type="button" class="btn cart" data-act="go" data-to="nota"><em class="num">${t.n}</em>Ver nota<b class="num">${money(t.total)}</b></button>` : '' }; };
+  V.nota = () => { const s = ui.sale, t = saleTotals(), c = s.clientId ? SC.client(s.clientId) : null, ready = s.items.length && (!s.credit || (s.clientId && t.weeks > 0)); return { title: 'Nota de venta',
+    body: `${s.items.length ? `<ul class="items">${s.items.map((x, n) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.brand)}${x.size === 'Única' ? '' : `, talla ${esc(x.size)}`}</small></span><div class="qty"><button type="button" data-act="qty" data-n="${n}" data-d="-1" aria-label="Quitar uno">${i(x.qty > 1 ? 'minus' : 'trash')}</button><b class="num">${x.qty}</b><button type="button" data-act="qty" data-n="${n}" data-d="1" aria-label="Agregar uno" ${cartQty(x.pid, x.size) >= SC.by('products', x.pid).stock[x.size] ? 'disabled' : ''}>${i('plus')}</button></div><b class="num">${money(x.price * x.qty)}</b></li>`).join('')}</ul>` : '<p class="blank">Todavía no hay productos.</p>'}
+      ${seg('sale.credit', [['true', 'En abonos'], ['false', 'De contado']], s.credit)}
+      <label class="fld">Cliente<select id="sale-client" data-b="sale.clientId">${opts([['', s.credit ? 'Elige un cliente' : 'Venta al público'], ...SC.clients().map(x => [x.id, x.name])], s.clientId)}</select></label>${c && c.balance > 0 ? `<p class="note ${c.late ? 'late' : ''}">Ya debe ${money(c.balance)}${c.late ? ` y tiene ${plural(c.late, 'semana atrasada', 'semanas atrasadas')}` : ''}.</p>` : ''}
+      ${s.credit ? `<div class="pair"><label class="fld">Enganche<input id="sale-down" data-b="sale.down" inputmode="decimal" placeholder="$0" value="${esc(s.down)}" autocomplete="off"></label><div class="fld">Semanas<div class="qty lg"><button type="button" data-act="weeks" data-n="-1" aria-label="Una semana menos">${i('minus')}</button><b class="num">${s.weeks}</b><button type="button" data-act="weeks" data-n="1" aria-label="Una semana más">${i('plus')}</button></div></div></div>` : ''}
+      ${!s.credit || Number(s.down) > 0 ? `<div class="fld">Recibido en${seg('sale.method', SC.METHODS.map(m => [m, m]), s.method)}</div>` : ''}
+      <dl class="tot"><div><dt>Total</dt><dd class="fig">${money(t.total)}</dd></div>${s.credit ? `<div class="q"><dt>Cuota por semana</dt><dd class="fig">${money(t.quota)}</dd></div>` : ''}</dl>`,
+    bottom: `<button type="button" class="btn" data-act="save-sale" ${ready ? '' : 'disabled'}>${s.credit ? s.clientId ? 'Guardar venta' : 'Elige un cliente para guardar' : `Cobrar ${money(t.total)}`}</button>` }; };
+
+  V.mas = () => ({ title: 'Más', right: '<claude-share></claude-share>', body: `<ul class="list menu">${[['ventas', 'Ventas', 'Todo lo que has vendido', 'bag'], ['companias', 'Compañías', 'Cuánto te debe cada una', 'farm'], ['reportes', 'Reportes', 'Dinero, marcas y corte de la semana', 'chart'], ['movimiento', 'Movimiento por marca', 'Lo que entró, se vendió y quedó', 'truck'], ['ajustes', 'Ajustes', 'Mensaje, semanas y datos de muestra', 'gear']].map(([k, t, s, ic]) => row({ a: 'go', d: `data-to="${k}"`, l: `<span class="ico">${i(ic)}</span>`, t, s })).join('')}</ul><div class="sig">${logo()}<b>Sports El Chapulín</b><p>Demostración con datos de muestra</p></div>` });
+  V.reportes = () => { const ws = SC.lastWeeks(ui.range), rows = ws.map(w => ({ t: SC.weekTotals(w), c: SC.cashCut(w) })), cut = rows[rows.length - 1].c, G = f => sum(rows, f), past = rows.slice(0, -1), goal = sum(past, r => r.t.goal), miss = sum(past, r => r.t.pending), top = SC.clients().filter(c => c.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, 5); return { title: 'Reportes',
+    body: `${seg('range', [[4, '4 semanas'], [6, '6 semanas'], [12, '12 semanas']], ui.range)}<dl class="kpis"><div><dt>Entró de dinero</dt><dd class="fig">${money(G(r => r.c.total))}</dd></div><div><dt>Vendido</dt><dd class="fig">${money(G(r => r.c.sold))}</dd></div><div><dt>Ganancia</dt><dd class="fig">${money(G(r => r.c.sold - r.c.cost))}</dd></div><div><dt>Pagado a tiempo</dt><dd class="fig">${goal ? Math.round((goal - miss) / goal * 100) : 0}%</dd></div></dl>
+      <section><h2>Cobrado por semana</h2>${weekChart(ws)}</section><section><h2>Corte de esta semana</h2><ul class="log two">${cut.methods.map(m => `<li><span><b>${m.m}</b><small>${plural(m.n, 'pago', 'pagos')}</small></span><b class="num">${money(m.total)}</b></li>`).join('')}<li class="sum"><span><b>Total recibido</b></span><b class="fig">${money(cut.total)}</b></li></ul></section>
+      <section><h2>Ventas por marca</h2>${hbars(SC.brandSales(ws).map(b => ({ t: b.brand, v: b.total })))}</section><section><h2>Los que más deben</h2><ul class="list">${top.map(c => row({ a: 'client', d: `data-id="${c.id}"`, l: ava(c), t: esc(c.name), s: esc(c.company?.name || ''), r: `<b class="num">${money(c.balance)}</b>`, go: 0 })).join('')}</ul></section>
+      <section><h2>Pasar a Excel</h2><ul class="list menu">${[['clientes', 'Clientes y saldos'], ['cobros', 'Cobros de la semana'], ['inventario', 'Inventario por talla']].map(([k, t]) => row({ a: 'export', d: `data-n="${k}"`, l: `<span class="ico">${i('download')}</span>`, t, go: 0 })).join('')}</ul></section>` }; };
+  V.ajustes = () => { const s = SC.S.settings, ex = SC.clients().find(c => c.pending) || SC.clients()[0]; return { title: 'Ajustes', body: `<form data-form="settings" class="form"><label class="fld">Semanas que ofreces normalmente<input id="set-weeks" name="weeks" type="number" inputmode="numeric" min="1" max="52" value="${s.weeks}"></label><label class="fld">Mensaje para recordar el pago<textarea id="set-msg" name="message" rows="5">${esc(s.message)}</textarea></label><p class="dim">Usa {nombre}, {cuota} y {saldo}. La app pone los datos de cada cliente.</p>${ex ? `<p class="bubble">${esc(SC.reminder(ex))}</p>` : ''}<button class="btn" type="submit">Guardar ajustes</button></form><section><h2>Datos de muestra</h2><p class="dim">Los clientes, compañías y números son inventados. Lo que cambies se guarda en este teléfono.</p>${btn('Reiniciar la demostración', 'reset', { c: 'soft', i: 'back' })}</section>` }; };
+
+  /* ---------- Hojas ---------- */
+  const head = (t, s = '') => `<div class="grab"><i></i></div><header class="sh"><div><h2 id="sh-t">${t}</h2>${s ? `<p>${s}</p>` : ''}</div><button type="button" data-act="close" aria-label="Cerrar">${i('x')}</button></header>`;
+  const fld = (l, n, v, o = '') => `<label class="fld">${l}<input id="f-${n}" name="${n}" value="${esc(v ?? '')}" autocomplete="off" ${o}></label>`;
+  const sizeInputs = (cat, stock) => `<div class="szs">${(stock ? Object.keys(stock) : SC.sizesFor(cat)).map((z, n) => `<label class="fld">${esc(z)}${stock ? ` <small>hay ${stock[z]}</small>` : ''}<input id="f-z${n}" name="z:${esc(z)}" inputmode="numeric" placeholder="0" autocomplete="off"></label>`).join('')}</div>`;
+  const D = {
+    pay: { live: 1, html: ({ id, w }) => {
+      const c = SC.client(id), q = SC.week(c.id, w || SC.thisWeek()), n = Number(ui.amt) || 0, base = q.pending || Math.min(c.quota || c.nextQ, c.balance), quick = [...new Map([[base, 'Cuota'], ...(c.arrears ? [[Math.min(c.balance, base + c.arrears), 'Con lo atrasado']] : []), [c.balance, 'Todo']].filter(x => x[0] > 0).map(x => [x[0], x])).values()], over = n > c.balance;
+      return `${head(esc(c.name), `${esc(c.company?.name || '')}, saldo ${money(c.balance)}`)}<div class="payp"><div class="amt fig ${over ? 'over' : ''}" aria-live="polite">$${esc(ui.amt || '0')}</div><p class="after">${over ? `Solo debe ${money(c.balance)}` : w && w !== SC.thisWeek() ? `Se anota en la semana del ${SC.weekLabel(w)}` : `Le quedarán ${money(c.balance - n)}`}</p>
+        <div class="qk">${quick.map(([v, t]) => `<button type="button" data-act="amt" data-v="${v}" aria-pressed="${v === n}"><b class="num">${money(v)}</b><small>${t}</small></button>`).join('')}</div>${seg('method', SC.METHODS.map(m => [m, m]), ui.method)}
+        <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'x'].map(k => `<button type="button" data-act="key" data-k="${k}" ${k === 'x' ? 'aria-label="Borrar"' : k === '.' ? 'aria-label="Punto"' : ''}>${k === 'x' ? i('del') : k}</button>`).join('')}</div><button type="button" class="btn" data-act="do-pay" ${n > 0 && !over ? '' : 'disabled'}>Cobrar ${money(n)}</button></div>`; } },
+    paid: { html: ({ id, amount }) => { const c = SC.client(id); return `<div class="grab"><i></i></div><div class="won pop"><div class="jump">${logo()}</div><h2 id="sh-t">${esc(c.name.split(' ')[0])} pagó ${money(amount)}</h2><p>${c.balance > 0 ? `Le quedan ${money(c.balance)} de saldo.` : '¡Ya no te debe nada!'}</p><a class="btn soft" target="_blank" rel="noopener" href="${esc(SC.wa(c.phone, SC.receipt(c, amount)))}">${i('chat')}Mandar recibo por WhatsApp</a>${btn('Listo', 'close')}<button type="button" class="btn text" data-act="undo">Deshacer este pago</button></div>`; } },
+    who: { html: ({ next }) => `${head('¿Quién te paga?')}<div class="p">${find('pick-q', '', 'Escribe el nombre')}<ul class="list" id="pick">${SC.clients().filter(c => c.balance > 0).sort((a, b) => (b.pending > 0) - (a.pending > 0)).map(c => row({ a: next || 'pay', d: `data-id="${c.id}" data-s="${esc(SC.norm(c.name + ' ' + c.company?.name))}"`, l: ava(c), t: esc(c.name), s: esc(c.company?.name || ''), r: `<b class="num">${money(c.pending || c.balance)}</b>`, go: 0 })).join('')}</ul></div>` },
+    whichProduct: { html: () => `${head('¿Qué producto llegó?')}<div class="p">${find('pick-q', '', 'Producto o marca')}<ul class="list" id="pick">${SC.products().map(p => row({ a: 'stock', d: `data-id="${p.id}" data-s="${esc(SC.norm(p.name + ' ' + p.brand))}"`, l: wear(p), t: esc(p.name), s: esc(p.brand), r: `<b class="num">${p.total}</b>`, go: 0 })).join('')}</ul></div>` },
+    product: { live: 1, html: ({ id }) => { const p = SC.product(id); return `${head(esc(p.name), esc(p.brand))}<div class="p"><div class="pd"><span class="wear xl">${garment(p.cat)}</span><dl><div><dt>Precio</dt><dd class="fig">${money(p.price)}</dd></div><div><dt>Costo</dt><dd class="fig">${money(p.cost)}</dd></div><div><dt>Hay</dt><dd class="fig">${p.total}</dd></div></dl></div><ul class="sz">${Object.entries(p.stock).map(([z, n]) => `<li class="${n ? '' : 'zero'}"><small>${esc(z)}</small><b class="fig">${n}</b></li>`).join('')}</ul><p class="dim">Esta semana entraron ${p.entered} y se vendieron ${p.sold}.</p>${btn('Entrada de mercancía', 'stock', { i: 'truck', d: `data-id="${p.id}"` })}${btn('Editar producto', 'edit-product', { c: 'soft', i: 'edit', d: `data-id="${p.id}"` })}</div>`; } },
+    sizes: { live: 1, html: ({ id }) => { const p = SC.product(id); return `${head(esc(p.name), `${esc(p.brand)}, ${money(p.price)}`)}<div class="p"><p class="dim">Toca la talla para agregarla.</p><ul class="sz pickz">${Object.entries(p.stock).map(([z, n]) => { const k = cartQty(p.id, z); return `<li><button type="button" data-act="add" data-id="${p.id}" data-z="${esc(z)}" ${n - k <= 0 ? 'disabled' : ''} class="${k ? 'on' : ''}"><b class="fig">${esc(z)}</b><small>${k ? `${k} en la nota` : n ? `Hay ${n}` : 'No hay'}</small></button></li>`; }).join('')}</ul>${btn('Listo', 'close')}</div>`; } },
+    remind: { html: ({ id }) => { const c = SC.client(id), t = SC.reminder(c); return `${head('Recordar el pago', `${esc(c.name)}, ${esc(c.phone)}`)}<div class="p"><textarea id="f-remind" rows="6" aria-label="Mensaje">${esc(t)}</textarea><a class="btn" id="wa" target="_blank" rel="noopener" href="${esc(SC.wa(c.phone, t))}">${i('chat')}Abrir WhatsApp</a>${btn('Copiar mensaje', 'copy-msg', { c: 'soft', i: 'copy' })}</div>`; } },
+    editClient: { html: ({ id, co }) => { const c = id ? SC.by('clients', id) : {}; return `${head(id ? 'Editar cliente' : 'Nuevo cliente')}<form class="p" data-form="client" data-id="${id || ''}">${fld('Nombre completo', 'name', c.name, 'required autocapitalize="words" enterkeyhint="next"')}${fld('Teléfono', 'phone', c.phone, 'type="tel" required placeholder="(209) 555-0100"')}<label class="fld">Compañía donde trabaja<select id="f-companyId" name="companyId" required>${opts(SC.S.companies.map(x => [x.id, x.name]), c.companyId || co)}</select></label><label class="fld">Notas<textarea id="f-notes" name="notes" rows="2">${esc(c.notes || '')}</textarea></label><button class="btn" type="submit">${id ? 'Guardar cambios' : 'Agregar cliente'}</button></form>`; } },
+    editCompany: { html: ({ id }) => { const c = id ? SC.by('companies', id) : { day: 0 }; return `${head(id ? 'Editar compañía' : 'Nueva compañía')}<form class="p" data-form="company" data-id="${id || ''}">${fld('Nombre', 'name', c.name, 'required')}${fld('Dónde cobras', 'place', c.place, 'placeholder="Portón, comedor, oficina"')}<label class="fld">Día que pasas a cobrar<select id="f-day" name="day">${opts(DIAL.map((d, n) => [n, d]), c.day)}</select></label><button class="btn" type="submit">${id ? 'Guardar cambios' : 'Agregar compañía'}</button></form>`; } },
+    editProduct: { html: ({ id }) => { const p = id ? SC.by('products', id) : { cat: 'Playera', min: 4 }; return `${head(id ? 'Editar producto' : 'Nuevo producto')}<form class="p" data-form="product" data-id="${id || ''}">${fld('Nombre', 'name', p.name, 'required')}<div class="pair">${fld('Marca', 'brand', p.brand, 'required list="brands"')}<label class="fld">Tipo<select id="f-cat" name="cat" ${id ? 'disabled' : ''}>${opts(SC.CATS.map(x => [x, x]), p.cat)}</select></label></div><datalist id="brands">${SC.brands().map(b => `<option value="${esc(b.brand)}">`).join('')}</datalist><div class="pair three">${fld('Costo', 'cost', p.cost, 'inputmode="decimal" required')}${fld('Precio', 'price', p.price, 'inputmode="decimal" required')}${fld('Mínimo', 'min', p.min, 'inputmode="numeric" required')}</div>${id ? '' : `<div id="sizes">${sizeInputs(p.cat)}</div>`}<button class="btn" type="submit">${id ? 'Guardar cambios' : 'Agregar producto'}</button></form>`; } },
+    stock: { html: ({ id }) => { const p = SC.product(id); return `${head('Entrada de mercancía', `${esc(p.name)}, ${esc(p.brand)}`)}<form class="p" data-form="stock" data-id="${id}"><p class="dim">¿Cuántas piezas llegaron de cada talla?</p>${sizeInputs(p.cat, p.stock)}<button class="btn" type="submit">Sumar al inventario</button></form>`; } },
+    ask: { html: ({ t, s, yes, a, id }) => `${head(t)}<div class="p"><p>${s}</p>${btn(yes, a, { d: `data-id="${id || ''}" data-yes="1"` })}${btn('Cancelar', 'close', { c: 'soft' })}</div>` },
+  };
+  let back = null;
+  function open(name, p = {}) { toastEl.classList.remove('on'); if (!ui.sheet) back = document.activeElement; ui.sheet = { name, p }; sheetEl.innerHTML = D[name].html(p); sheetEl.style.transform = ''; sheetEl.scrollTop = 0; sheetEl.classList.add('on'); shade.classList.add('on'); stackEl.inert = tabsEl.inert = true; sheetEl.focus({ preventScroll: true }); }
+  function close() { if (!ui.sheet) return; ui.sheet = null; document.activeElement?.blur?.(); sheetEl.classList.remove('on'); shade.classList.remove('on'); sheetEl.style.transform = ''; stackEl.inert = tabsEl.inert = false; if (back?.isConnected) back.focus({ preventScroll: true }); }
+  let tt; function toast(t, undo) { toastEl.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button" data-act="undo">Deshacer</button>' : ''}`; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 5000); }
+
+  /* ---------- Pila de pantallas ---------- */
+  let stack = [], jump = false; const scrolls = {};
+  const split = r => { const [n, id] = r.split('-'); return [n, id]; };
+  const known = r => V[split(r)[0]] ? r : 'inicio';
+  const isTab = r => TABS.some(t => t[0] === r);
+  const tabOf = r => { let n = split(r)[0]; while (PARENT[n]) n = PARENT[n]; return n; };
+  function fill(s) {
+    const [n, id] = split(s.r), v = V[n](id), el = s.el, root = isTab(s.r), sc = $('.sc', el), y = sc?.scrollTop, inner = $$('.chips,.route,.days', el).map(x => x.scrollLeft), a = document.activeElement, keep = a && a.id && el.contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+    el.className = `scr ${v.home ? 'home' : ''} ${v.hero ? '' : 'nohero'} ${v.prog != null ? 'prog' : ''} ${el.dataset.anim || ''}`;
+    const html = `<header class="bar">${root ? '<span></span>' : `<button type="button" data-act="back" aria-label="Regresar">${i('left')}</button>`}<b>${v.title}</b><span class="rt">${v.right || ''}</span>${v.prog != null ? meter(v.prog, 'on') : ''}</header><div class="sc"><div class="hero">${v.home ? '' : `<h1>${v.title}</h1>`}${v.hero || ''}</div><main class="bd">${v.body}</main></div>${v.bottom ? `<div class="bottom">${v.bottom}</div>` : ''}`;
+    el.innerHTML = html; const ns = $('.sc', el); if (y) ns.scrollTop = y;
+    $$('.chips,.route,.days', el).forEach((x, k) => { if (inner[k]) x.scrollLeft = inner[k]; });
+    const bar = $('.bar', el), onS = () => bar.classList.toggle('up', ns.scrollTop > (v.home ? 40 : 34)); ns.addEventListener('scroll', onS, { passive: true }); onS();
+    if (keep) { const f = document.getElementById(keep.id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch { } } }
+  }
+  const mk = r => { const el = document.createElement('div'); stackEl.append(el); const s = { r, el }; fill(s); return s; };
+  const top = () => stack[stack.length - 1];
+  function tabs() { const cur = tabOf(top().r), late = SC.companies().filter(c => c.day <= SC.dow(SC.today())).reduce((n, c) => n + c.dueN - c.paidN, 0); tabsEl.innerHTML = TABS.map(([k, t, ic]) => `<a href="#${k}" data-act="tab" data-to="${k}" ${k === cur ? 'aria-current="page"' : ''}><span>${i(ic)}${k === 'cobros' && late ? `<em class="num">${late}</em>` : ''}</span>${t}</a>`).join(''); tabsEl.hidden = ['vender', 'nota', 'conteo'].includes(split(top().r)[0]); }
+  const slide = (el, k, done) => { if (calm) return done(); el.dataset.anim = k; el.classList.add(k); const end = () => { el.classList.remove(k); el.dataset.anim = ''; done(); }; let ok = 0; const f = () => { if (!ok) { ok = 1; end(); } }; el.addEventListener('animationend', e => e.target === el && f()); setTimeout(f, 420); };
+  function go(r) {
+    r = known(r); close(); const cur = top(); if (cur && cur.r === r) return;
+    if (jump) { jump = false; return build(r); }
+    if (cur && isTab(cur.r)) scrolls[cur.r] = $('.sc', cur.el).scrollTop;
+    if (isTab(r)) {
+      const old = stack, hit = old.length > 1 && old[0].r === r ? old[0] : null;
+      if (hit) { fill(hit); const gone = old.slice(1), last = gone.pop(); gone.forEach(s => s.el.remove()); stack = [hit]; slide(last.el, 'out', () => last.el.remove()); }
+      else { old.forEach(s => s.el.remove()); stack = [mk(r)]; $('.sc', top().el).scrollTop = scrolls[r] || 0; top().el.classList.add('fade'); }
+    } else {
+      const k = stack.findIndex(s => s.r === r);
+      if (k >= 0) { const gone = stack.splice(k + 1), last = gone.pop(); gone.forEach(s => s.el.remove()); fill(stack[k]); slide(last.el, 'out', () => last.el.remove()); }
+      else { if (!stack.length) stack = [mk(tabOf(r))]; const s = mk(r); stack.push(s); slide(s.el, 'in', () => { }); }
+    }
+    stack.forEach((s, k) => s.el.inert = k < stack.length - 1); tabs();
+  }
+  /* Arma la pila completa de una pantalla: su pestaña, sus pantallas previas y ella */
+  function build(r) { stack.forEach(s => s.el.remove()); stack = []; const chain = [r]; let p = PARENT[split(r)[0]]; while (p) { chain.unshift(p); p = PARENT[p]; } chain.forEach(k => stack.push(mk(k))); stack.forEach((s, k) => s.el.inert = k < stack.length - 1); tabs(); }
+  const land = r => { jump = true; location.replace('#' + r); };
+  const paint = () => { fill(top()); tabs(); };
+  const nav = r => { if (location.hash.slice(1) === r) go(r); else location.hash = r; };
+  const set = (path, v) => { const k = path.split('.'), l = k.pop(), o = k.reduce((x, y) => x[y], ui); o[l] = v; };
+  const live = () => { if (ui.sheet && D[ui.sheet.name].live) sheetEl.innerHTML = D[ui.sheet.name].html(ui.sheet.p); };
+
+  /* ---------- Acciones ---------- */
+  const charge = (id, amount, w) => { const c = SC.client(id), date = w && w !== SC.thisWeek() ? SC.addDays(w, c.company?.day || 0) : SC.today(); act.pay({ clientId: id, amount, method: ui.method, date }); buzz(18); };
+  const A = {
+    go: d => nav(d.to), back: () => { const p = stack[stack.length - 2]; nav(p ? p.r : tabOf(top().r)); }, close,
+    tab: d => { toastEl.classList.remove('on'); if (top().r === d.to) { const s = $('.sc', top().el); s.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); } else nav(d.to); },
+    chip: d => { let v = d.v; if (d.g === 'range') v = Number(v); if (d.g === 'sale.credit') v = v === 'true'; set(d.g, v); buzz(6); if (ui.sheet) live(); else paint(); },
+    wk: d => { const w = SC.addDays(ui.wk, 7 * d.n); ui.wk = w > SC.thisWeek() ? SC.thisWeek() : w; paint(); },
+    route: d => { ui.pay = { day: Number(d.id), f: 'faltan' }; ui.wk = SC.thisWeek(); nav('cobros'); }, debt: () => { ui.cli = { q: '', f: 'deben' }; nav('clientes'); }, late: () => { ui.cli = { q: '', f: 'atrasados' }; nav('clientes'); },
+    client: d => nav('cliente-' + d.id), company: d => nav('compania-' + d.id), product: d => open('product', { id: d.id }),
+    pay: d => { if (!d.id) return open('who'); const c = SC.client(d.id), q = SC.week(c.id, d.w || SC.thisWeek()); ui.amt = String(q.pending || Math.min(c.quota || c.nextQ, c.balance)); ui.fresh = true; open('pay', { id: d.id, w: d.w }); },
+    amt: d => { ui.amt = d.v; ui.fresh = true; buzz(6); live(); },
+    key: d => { let s = ui.fresh ? '' : ui.amt; ui.fresh = false; if (d.k === 'x') s = s.slice(0, -1); else if (d.k === '.') s = s.includes('.') ? s : (s || '0') + '.'; else if (s.replace('.', '').length < 6 && !/\.\d\d$/.test(s)) s = (s === '0' ? '' : s) + d.k; ui.amt = s; buzz(6); live(); },
+    'do-pay': () => { const { id, w } = ui.sheet.p, n = Number(ui.amt); ui.sheet.name = 'paid'; ui.sheet.p = { id, amount: n }; charge(id, n, w); open('paid', { id, amount: n }); },
+    unpay: d => { act.removePayment(d.id); toast('Pago borrado.', 1); }, undo: () => { act.undo(); close(); toast('Listo, se deshizo el cambio.'); },
+    remind: d => open('remind', { id: d.id }), 'copy-msg': async () => toast(await SC.copy($('#f-remind').value) ? 'Mensaje copiado.' : 'No se pudo copiar. Selecciona el texto y cópialo.'),
+    sell: d => { ui.sale = { ...emptySale(), clientId: String(d.id) }; nav('vender'); }, pick: d => open('sizes', { id: d.id }),
+    add: d => { const p = SC.by('products', d.id), x = ui.sale.items.find(y => y.pid === p.id && y.size === d.z); x ? x.qty++ : ui.sale.items.push({ pid: p.id, name: p.name, brand: p.brand, size: d.z, qty: 1, price: p.price }); buzz(10); live(); paint(); },
+    qty: d => { const x = ui.sale.items[d.n]; x.qty += Number(d.d); if (x.qty < 1) ui.sale.items.splice(d.n, 1); buzz(6); paint(); }, weeks: d => { ui.sale.weeks = Math.max(1, Math.min(52, Number(ui.sale.weeks) + Number(d.n))); buzz(6); paint(); },
+    'save-sale': () => { const s = ui.sale, t = saleTotals(), v = act.addSale({ clientId: s.clientId, items: s.items, down: t.down, weeks: t.weeks, method: s.method }); ui.sale = emptySale(); buzz(18); land(v.clientId ? 'cliente-' + v.clientId : 'ventas'); toast(`Venta guardada: ${money(v.total)}.`, 1); },
+    'edit-client': d => open('editClient', { id: d.id, co: d.co }), 'edit-company': d => open('editCompany', { id: d.id }), 'edit-product': d => open('editProduct', { id: d.id }), stock: d => open('stock', { id: d.id }), 'stock-pick': () => open('whichProduct'),
+    'del-client': d => { const c = SC.client(d.id); if (!d.yes) return open('ask', { t: `¿Borrar a ${esc(c.name)}?`, s: c.balance > 0 ? `Todavía te debe ${money(c.balance)}. Si lo borras, ese saldo ya no aparecerá en tus cuentas.` : 'Se quitará de tu lista de clientes.', yes: 'Borrar cliente', a: 'del-client', id: d.id }); act.removeClient(d.id); close(); nav('clientes'); toast('Cliente borrado.', 1); },
+    cnt: d => { act.setCount(d.id, d.z, SC.counted(d.id, d.z) + Number(d.n)); buzz(6); }, 'cnt-next': d => { ui.ci++; if (!SC.draft().done.includes(Number(d.id))) act.toggleCount(d.id); else paint(); buzz(10); $('.sc', top().el).scrollTop = 0; },
+    ci: d => { ui.ci = Math.max(0, ui.ci + Number(d.n)); paint(); }, 'ci-end': () => { ui.ci = SC.S.products.length; paint(); }, 'count-left': () => { ui.ci = null; paint(); }, recount: () => { ui.recount = true; ui.ci = 0; paint(); },
+    'close-count': d => { const n = SC.draft().done.length, t = SC.S.products.length; if (!d.yes && n < t) return open('ask', { t: '¿Cerrar el conteo?', s: `Faltan ${t - n} productos por contar. Esos se quedan como están.`, yes: 'Cerrar conteo', a: 'close-count' }); ui.recount = false; ui.ci = null; act.closeCount(); close(); toast('Conteo cerrado. El inventario ya está al día.', 1); },
+    bar: (d, el) => { const box = el.closest('section'); $$('.col', box).forEach(c => c.setAttribute('aria-pressed', c === el)); $('.read', box).innerHTML = d.t; },
+    export: async d => toast(await SC.exportTable(d.n)),
+    reset: d => { if (!d.yes) return open('ask', { t: '¿Reiniciar la demostración?', s: 'Se borran tus cambios y regresan los datos de muestra.', yes: 'Reiniciar', a: 'reset' }); ui.sale = emptySale(); ui.ci = null; act.reset(); close(); toast('La demostración está como nueva.'); },
+  };
+  const bad = (s, t) => { const el = $(s, sheetEl); $('.err', sheetEl)?.remove(); el.closest('label').insertAdjacentHTML('beforeend', `<small class="err" role="alert">${t}</small>`); el.focus(); };
+  const F = {
+    client: (v, id) => { const d = { ...v, companyId: Number(v.companyId) }; if (id) d.id = Number(id); const c = act.saveClient(d); close(); nav('cliente-' + c.id); toast(id ? 'Cambios guardados.' : 'Cliente agregado.', 1); },
+    company: (v, id) => { act.saveCompany({ ...(id ? { id: Number(id) } : {}), name: v.name, place: v.place, day: Number(v.day) }); close(); toast('Compañía guardada.', 1); },
+    product: (v, id) => { const p = { name: v.name.trim(), brand: v.brand.trim(), cost: Number(v.cost), price: Number(v.price), min: Number(v.min) || 0 }; if (!(p.price > 0) || !(p.cost >= 0)) return bad('#f-price', 'Revisa el costo y el precio.'); if (id) p.id = Number(id); else { p.cat = v.cat; p.stock = {}; Object.entries(v).forEach(([k, x]) => { if (k.startsWith('z:')) p.stock[k.slice(2)] = Math.max(0, Math.round(Number(x)) || 0); }); } act.saveProduct(p); close(); toast(id ? 'Cambios guardados.' : 'Producto agregado.', 1); },
+    stock: (v, id) => { const q = Object.fromEntries(Object.entries(v).map(([k, x]) => [k.slice(2), x])), n = sum(Object.values(q), x => Math.max(0, Math.round(Number(x)) || 0)); if (!n) return bad('#f-z0', 'Escribe cuántas llegaron.'); act.addStock(id, q); close(); toast(`Entraron ${plural(n, 'pieza', 'piezas')}.`, 1); },
+    settings: v => { act.saveSettings({ weeks: Math.max(1, Number(v.weeks) || 10), message: v.message }); ui.sale.weeks = SC.S.settings.weeks; toast('Ajustes guardados.', 1); },
+  };
+
+  let swiped = false;
+  document.addEventListener('click', e => { if (swiped) { swiped = false; e.preventDefault(); return; } const el = e.target.closest('[data-act]'); if (el) { e.preventDefault(); A[el.dataset.act]?.(el.dataset, el); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-act]:not(button):not(a)')) { e.preventDefault(); e.target.click(); } if (ui.sheet?.name === 'pay' && /^[\d.]$|^Backspace$/.test(e.key)) A.key({ k: e.key === 'Backspace' ? 'x' : e.key }); });
+  document.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.form]?.(Object.fromEntries(new FormData(e.target)), e.target.dataset.id); });
+  document.addEventListener('input', e => { const t = e.target, map = { 'cli-q': 'cli.q', 'inv-q': 'inv.q', 'cat-q': 'cat.q', 'sale-down': 'sale.down' }; if (map[t.id]) { set(map[t.id], t.value); paint(); } else if (t.id === 'pick-q') { const q = SC.norm(t.value); $$('#pick li').forEach(l => l.hidden = !$('[data-s]', l).dataset.s.includes(q)); } else if (t.id === 'f-remind') $('#wa').href = SC.wa(SC.client(ui.sheet.p.id).phone, t.value); });
+  document.addEventListener('change', e => { const t = e.target; if (t.dataset.b && t.tagName === 'SELECT') { set(t.dataset.b, t.value); paint(); } else if (t.id === 'f-cat' && $('#sizes')) $('#sizes').innerHTML = sizeInputs(t.value); });
+  shade.addEventListener('click', close);
+
+  /* Avisos de campos vacíos en español, sin importar el idioma del navegador */
+  document.addEventListener('invalid', e => { const t = e.target; t.setCustomValidity(''); if (!t.validity.valid) t.setCustomValidity(t.validity.valueMissing ? 'Completa este dato.' : 'Revisa este dato.'); }, true);
+  document.addEventListener('input', e => e.target.setCustomValidity?.(''), true);
+
+  /* Deslizar una fila para cobrar, y arrastrar la hoja hacia abajo para cerrarla */
+  let g = null;
+  document.addEventListener('pointerdown', e => {
+    swiped = false; const li = e.target.closest('.sw'), gr = e.target.closest('.grab,.sh');
+    if (li) g = { k: 'row', el: $('.row', li), li, x: e.clientX, y: e.clientY, d: 0, id: e.pointerId }; else if (gr && !e.target.closest('button')) g = { k: 'sheet', y: e.clientY, d: 0, t: e.timeStamp, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!g || e.pointerId !== g.id) return;
+    if (g.k === 'sheet') { g.d = Math.max(0, e.clientY - g.y); sheetEl.style.transition = 'none'; sheetEl.style.transform = `translateY(${g.d}px)`; return; }
+    const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.on) { if (Math.abs(dy) > 10) { g = null; return; } if (dx < 10) return; g.on = true; g.li.classList.add('sl'); try { g.el.setPointerCapture(e.pointerId); } catch { } }
+    g.d = Math.max(0, dx); const go = g.d > g.li.offsetWidth * .38; if (go !== g.go) { g.go = go; g.li.classList.toggle('ready', go); if (go) buzz(12); } g.el.style.transform = `translateX(${g.d}px)`;
+  });
+  const end = e => {
+    if (!g || e.pointerId !== g.id) return; const x = g; g = null;
+    if (x.k === 'sheet') { sheetEl.style.transition = ''; if (x.d > 110 || (x.d > 30 && x.d / (e.timeStamp - x.t) > .6)) close(); else sheetEl.style.transform = ''; return; }
+    if (!x.on) return; swiped = e.type === 'pointerup'; setTimeout(() => { swiped = false; }, 60); x.el.style.transition = 'transform .2s';
+    if (x.go && e.type === 'pointerup') { x.el.style.transform = 'translateX(102%)'; const { id, amt, w } = x.li.dataset; setTimeout(() => { charge(id, Number(amt), w); const c = SC.client(id); toast(`${c.name.split(' ')[0]} pagó ${money(amt)}. Le quedan ${money(c.balance)}.`, 1); }, 190); } else { x.el.style.transform = ''; x.li.classList.remove('ready'); setTimeout(() => x.li.classList.remove('sl'), 200); }
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+
+  addEventListener('hashchange', () => go(location.hash.slice(1) || 'inicio'));
+  SC.on(() => { paint(); live(); });
+
+  const start = d => {
+    if (d?.ui) ui = { ...ui, ...d.ui, sheet: null };
+    const r = known(location.hash.slice(1) || 'inicio'); build(r);
+    if (d?.ui?.sheet) { try { open(d.ui.sheet.name, d.ui.sheet.p); (d.f || []).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; }); } catch { close(); } }
+  };
+  if (window.claude?.hot?.data?.ui || calm) splash.remove(); else { splash.innerHTML = `<div>${logo()}</div><b>Sports El Chapulín</b>`; setTimeout(() => splash.classList.add('off'), 1050); setTimeout(() => splash.remove(), 1450); }
+  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ ui: { ...ui }, f: $$('input[id],select[id],textarea[id]', sheetEl).map(e => [e.id, e.value]) }));
+  hot?.ready ? hot.ready(start) : start(hot?.data);
+
+  /* Instalada desde su propia dirección, la app también abre sin señal */
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) {
+    const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'telefono/manifest.webmanifest'; document.head.append(l);
+    navigator.serviceWorker.register('sw.js').catch(() => { });
+  }
+}
