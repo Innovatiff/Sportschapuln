@@ -50,8 +50,8 @@ const ICON = (() => {
   const garment = n => `<svg class="w" viewBox="0 0 48 48" aria-hidden="true">${wear[n] || wear.Playera}</svg>`;
   const logo = (c = '') => `<svg class="logo ${c}" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
     <path d="M6 45.500C17 37 29 30.500 40 26.500c7-2.500 14-1.500 16.500 3.200 2.300 4.500-.8 9.300-6.500 11C37 44.500 21 48 6 45.500z"/>
-    <path d="M39.500 37.500c-2.800 3.200-8 2.700-10-1.200L18.300 14.800c-1.600-3 2-5.600 4.300-3.200l16 18.200c2.300 2.700 2.800 5.700.9 7.700z" stroke="var(--logo-cut,#cf1126)" stroke-width="2"/>
+    <path d="M39.500 37.500c-2.800 3.200-8 2.700-10-1.200L18.300 14.800c-1.600-3 2-5.600 4.300-3.200l16 18.200c2.300 2.700 2.800 5.700.9 7.700z" stroke="var(--logo-cut,#b91d2f)" stroke-width="2"/>
     <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="3" d="M20 13.500 11.500 52H5M46 41l4.500 8.500h5M37.500 43.500 40 53h5"/><path stroke-width="2.200" d="M50 27c0-8-4.500-14.500-13-17.500M54 28c3.500-6.500 3.500-13 .5-18.500"/></g>
-    <circle cx="50.500" cy="32.800" r="2.100" fill="var(--logo-cut,#cf1126)"/></svg>`;
+    <circle cx="50.500" cy="32.800" r="2.100" fill="var(--logo-cut,#b91d2f)"/></svg>`;
   return { i, garment, logo };
 })();

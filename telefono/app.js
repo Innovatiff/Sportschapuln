@@ -213,11 +213,11 @@
   const tabOf = r => { let n = split(r)[0]; while (PARENT[n]) n = PARENT[n]; return n; };
   function fill(s) {
     const [n, id] = split(s.r), v = V[n](id), el = s.el, root = isTab(s.r), sc = $('.sc', el), y = sc?.scrollTop, inner = $$('.chips,.route,.days', el).map(x => x.scrollLeft), a = document.activeElement, keep = a && a.id && el.contains(a) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
-    el.className = `scr ${v.home ? 'home' : ''} ${v.hero ? '' : 'nohero'} ${v.prog != null ? 'prog' : ''} ${el.dataset.anim || ''}`;
+    el.className = `scr ${v.home ? 'home' : root ? 'root' : ''} ${v.hero ? '' : 'nohero'} ${v.prog != null ? 'prog' : ''} ${el.dataset.anim || ''}`;
     const html = `<header class="bar">${root ? '<span></span>' : `<button type="button" data-act="back" aria-label="Regresar">${i('left')}</button>`}<b>${v.title}</b><span class="rt">${v.right || ''}</span>${v.prog != null ? meter(v.prog, 'on') : ''}</header><div class="sc"><div class="hero">${v.home ? '' : `<h1>${v.title}</h1>`}${v.hero || ''}</div><main class="bd">${v.body}</main></div>${v.bottom ? `<div class="bottom">${v.bottom}</div>` : ''}`;
     el.innerHTML = html; const ns = $('.sc', el); if (y) ns.scrollTop = y;
     $$('.chips,.route,.days', el).forEach((x, k) => { if (inner[k]) x.scrollLeft = inner[k]; });
-    const bar = $('.bar', el), onS = () => bar.classList.toggle('up', ns.scrollTop > (v.home ? 40 : 34)); ns.addEventListener('scroll', onS, { passive: true }); onS();
+    const bar = $('.bar', el), onS = () => { const y = ns.scrollTop; bar.classList.toggle('up', y > (v.home ? 40 : 34)); bar.classList.toggle('on', y > (v.home ? 4 : root ? 28 : 6)); }; ns.addEventListener('scroll', onS, { passive: true }); onS();
     if (keep) { const f = document.getElementById(keep.id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(keep.s, keep.e); } catch { } } }
   }
   const mk = r => { const el = document.createElement('div'); stackEl.append(el); const s = { r, el }; fill(s); return s; };

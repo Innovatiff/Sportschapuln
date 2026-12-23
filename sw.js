@@ -1,5 +1,5 @@
 /* Guarda la app para que abra sin señal: primero la red, y si no contesta pronto, lo último que se guardó */
-const CACHE = 'chapulin-v3';
+const CACHE = 'chapulin-v4';
 const FILES = ['./', 'telefono/', 'computadora/', 'shared/entrada.js', 'shared/base.css', 'shared/icons.js', 'shared/core.js', 'shared/firebase-config.js', 'shared/firebase.js', 'shared/nube.js', 'shared/piezas.js', 'shared/letra/archivo.woff2', 'telefono/app.css', 'telefono/app.js', 'telefono/manifest.webmanifest', 'computadora/app.css', 'computadora/app.js', 'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png'];
 // /telefono, /telefono/ y /telefono/index.html son la misma página
 const page = u => { const p = u.pathname.replace(/index\.html$/, ''); return u.origin + (p.endsWith('/') ? p : p + '/'); };
