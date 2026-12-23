@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>Sports El Chapulín, teléfono</title>
-<meta name="claude:search" content="Demo de una app de teléfono para una tienda deportiva que vende a crédito. Se cobran abonos deslizando o con teclado numérico, y se registran ventas de contado y a crédito, clientes, inventario por marca y talla y un conteo semanal. Los reportes van por día, semana, mes, año o fechas escogidas. Rojo sobre blanco, con pestañas y hojas que suben, como app nativa. También: libreta de cobranza móvil, punto de venta, control de inventario.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#cf1126">
 <meta name="color-scheme" content="only light">
@@ -18,9 +17,11 @@
 <link rel="stylesheet" href="../telefono/app.css">
 </head>
 <body>
-<div class="desk"><div id="app"><div id="stack"></div><nav id="tabs" aria-label="Menú"></nav><div id="shade"></div><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1"></div><div id="toast" role="status"></div><div id="splash"></div></div></div>
+<div class="desk"><div id="app"><div id="stack"></div><nav id="tabs" aria-label="Menú"></nav><div id="shade"></div><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabindex="-1"></div><div id="toast" role="status"></div><div id="puerta" class="cargando"></div></div></div>
 <script src="../shared/icons.js"></script>
 <script src="../shared/core.js"></script>
+<script src="../shared/firebase-config.js"></script>
+<script src="../shared/nube.js"></script>
 <script src="../shared/piezas.js"></script>
 <script src="../telefono/app.js"></script>
 </body>

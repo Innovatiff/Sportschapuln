@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>Sports El Chapulín, computadora</title>
-<meta name="claude:search" content="Demo de un sistema de ventas a crédito para una tienda deportiva, versión de computadora. Se registran abonos semanales, ventas de contado y a crédito, clientes con teléfono y compañía, atrasos e inventario por marca y talla con conteo semanal. Los reportes van por día, semana, mes, año o fechas escogidas. Diseño rojo sobre fondo blanco, con menú lateral y tablas. También: libreta de cobranza, punto de venta, control de inventario, CRM.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#cf1126">
 <meta name="color-scheme" content="only light">
@@ -13,12 +12,15 @@
 <link rel="stylesheet" href="../computadora/app.css">
 </head>
 <body>
-<div id="app"><p style="padding:24px">Abriendo Sports El Chapulín…</p></div>
+<div id="app"></div>
+<div id="puerta" class="cargando"></div>
 <dialog id="dlg" aria-labelledby="dlg-t"></dialog>
 <div id="toast" popover="manual" role="status"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="../shared/icons.js"></script>
 <script src="../shared/core.js"></script>
+<script src="../shared/firebase-config.js"></script>
+<script src="../shared/nube.js"></script>
 <script src="../shared/piezas.js"></script>
 <script src="../computadora/app.js"></script>
 </body>

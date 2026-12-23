@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Cada cuenta solo ve y cambia su propia tienda. Todo lo demás queda cerrado
+    match /tiendas/{uid}/datos/{doc} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && doc.matches('^(ajustes|companias|clientes|productos|mes-[0-9]{4}-[0-9]{2})$');
+    }
+  }
+}

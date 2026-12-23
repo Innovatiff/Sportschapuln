@@ -1,4 +1,4 @@
-/* Piezas de pantalla que usan las dos versiones: selector de periodo, calendario, gráfica del dinero y cuadre */
+/* Piezas de pantalla que usan las dos versiones: selector de periodo, calendario, gráfica del dinero, cuadre, formularios y cuenta */
 const PZ = (() => {
   'use strict';
   const { esc, money, plural, cap } = SC, { i } = ICON;
@@ -9,7 +9,9 @@ const PZ = (() => {
   const parts = (r, c = '') => `<dl class="parts ${c}">${PARTS.map(([k, t]) => `<div><dt>${c ? '' : `<i class="k-${k}"></i>`}${t}</dt><dd class="num">${money(r[k])}</dd></div>`).join('')}</dl>`;
 
   /* Columnas apiladas del dinero que entró. En teléfono se tocan; en computadora se pasa el cursor */
+  const flows = bs => bs.some(b => SC.report(b.from, b.to).total);
   const chart = (bs, tap) => {
+    if (!flows(bs)) return '<p class="dim">No entró dinero en estas fechas.</p>';
     const rows = bs.map(b => ({ ...b, r: SC.report(b.from, b.to) })), top = nice(Math.max(...rows.map(x => x.r.total), 1)), done = rows.filter(x => !x.future), last = done[done.length - 1], every = Math.ceil(rows.length / (tap ? 7 : 16));
     const ticks = tap ? [1, .5, 0] : [1, .75, .5, .25, 0], say = x => `${esc(x.long)}: entraron <b>${money(x.r.total)}</b>.${x.r.total ? ` ${PARTS.filter(([k]) => x.r[k]).map(([k, t]) => `${t} ${money(x.r[k])}`).join(', ')}.` : ''}`;
     const stack = x => `<span class="plot">${x.r.total ? `<span class="stk" style="height:${x.r.total / top * 100}%">${PARTS.filter(([k]) => x.r[k]).map(([k]) => `<i class="k-${k}" style="flex-grow:${x.r[k]}"></i>`).join('')}</span>` : ''}${!tap && x === last && rows.length <= 16 ? `<b class="num" style="bottom:calc(${x.r.total / top * 100}% + 4px)">${money(x.r.total)}</b>` : ''}</span><small class="${x === last ? 'now' : ''}">${n(x) % every ? '' : esc(tap ? x.label.replace(/^(\D+) \d+$/, '$1') : x.label)}</small>`, n = x => rows.indexOf(x);
@@ -22,6 +24,7 @@ const PZ = (() => {
   const balance = (r, live) => `<table class="cuadre"><tbody>
     <tr><th>Te debían al empezar</th><td class="num">${money(r.open)}</td></tr>
     <tr><th><i>+</i>Vendiste<small>${money(r.soldCash)} de contado y ${money(r.soldCredit)} en abonos</small></th><td class="num">${money(r.sold)}</td></tr>
+    ${r.old ? `<tr><th><i>+</i>Saldos que ya te debían<small>Lo que anotaste al agregar clientes</small></th><td class="num">${money(r.old)}</td></tr>` : ''}
     <tr><th><i>−</i>Entró de dinero<small>${money(r.contado)} de contado, ${money(r.abonos)} de abonos y ${money(r.enganches)} de enganches</small></th><td class="num">${money(r.total)}</td></tr>
     ${r.off ? `<tr><th><i>−</i>Saldos de clientes que borraste</th><td class="num">${money(r.off)}</td></tr>` : ''}</tbody>
     <tfoot><tr><th><i>=</i>${live ? 'Te deben hoy' : 'Te debían al terminar'}</th><td class="num fig">${money(r.close)}</td></tr></tfoot></table>
@@ -58,10 +61,72 @@ const PZ = (() => {
   });
 
   /* Venta: lo que se llevó y cómo quedó de pagar */
-  const lines = v => `<ul class="vline">${v.items.map(x => `<li><span>${x.qty > 1 ? `${x.qty} × ` : ''}<b>${esc(x.name)}</b> ${esc(x.brand)}${x.size === 'Única' ? '' : `, talla ${esc(x.size)}`}</span><b class="num">${money(x.price * x.qty)}</b></li>`).join('')}<li class="sum"><span>Total</span><b class="num fig">${money(v.total)}</b></li></ul>
+  const what = (v, sep = '<br>') => v.old ? 'Saldo anterior' : v.items.map(x => `${x.qty > 1 ? `${x.qty} × ` : ''}${esc(x.name)} ${esc(x.brand)}`).join(sep);
+  const terms = v => v.old ? `${money(v.quota)} por semana` : v.weeks ? `${plural(v.weeks, 'semana', 'semanas')} de ${money(v.quota)}` : 'de contado';
+  const lines = v => v.old ? `<ul class="vline"><li class="sum"><span>Ya te debía</span><b class="num fig">${money(v.total)}</b></li></ul><p>Lo anotaste el ${SC.shortDate(v.date)}, cuando lo agregaste. Quedó en ${money(v.quota)} por semana.</p>` : `<ul class="vline">${v.items.map(x => `<li><span>${x.qty > 1 ? `${x.qty} × ` : ''}<b>${esc(x.name)}</b> ${esc(x.brand)}${x.size === 'Única' ? '' : `, talla ${esc(x.size)}`}</span><b class="num">${money(x.price * x.qty)}</b></li>`).join('')}<li class="sum"><span>Total</span><b class="num fig">${money(v.total)}</b></li></ul>
     <p>${v.weeks ? `En abonos: ${v.down ? `${money(v.down)} de enganche${v.paid ? ` (${esc(v.paid.method)})` : ''} y ` : 'sin enganche, '}${plural(v.weeks, 'semana', 'semanas')} de ${money(v.quota)}.` : `De contado${v.paid ? `, pagado en ${esc(v.paid.method)}` : ''}.`}</p>`;
-  const cancelText = v => `${SC.sum(v.items, x => x.qty) === 1 ? 'La pieza regresa' : 'Las piezas regresan'} al inventario${v.paid ? ` y se quitan los ${money(v.paid.amount)} que entraron` : ''}.`;
+  const cancelText = v => v.old ? 'Ya no contará en lo que te deben.' : `${SC.sum(v.items, x => x.qty) === 1 ? 'La pieza regresa' : 'Las piezas regresan'} al inventario${v.paid ? ` y se quitan los ${money(v.paid.amount)} que entraron` : ''}.`;
 
-  const hosted = /^https?:$/.test(location.protocol) && !window.claude;
-  return { PARTS, nice, parts, chart, balance, methods, kpis, picker, calendar, periodActs, lines, cancelText, hosted };
+  /* ---------- Primeros pasos: salen en Inicio mientras falte alguno ---------- */
+  const steps = () => {
+    const l = [[SC.companies().length, 'Agrega las compañías', 'Dónde trabajan tus clientes y qué día pasas a cobrar', 'edit-company', 'compañía', 'compañías', 'Otra'], [SC.S.clients.length, 'Agrega a tus clientes', 'Nombre, teléfono y lo que ya te deben', 'edit-client', 'cliente', 'clientes', 'Otro'], [SC.products().length, 'Agrega tus productos', 'Marca, precio y cuántas piezas tienes de cada talla', 'edit-product', 'producto', 'productos', 'Otro']], first = l.findIndex(x => !x[0]);
+    return first < 0 ? '' : `<section><h2>Prepara tu tienda</h2><ol class="first">${l.map(([n, t, s, a, one, many, more]) => `<li class="${n ? 'hecho' : ''}">${n ? i('check') : ''}<span><b>${t}</b><small>${n ? `Ya tienes ${plural(n, one, many)}` : s}</small></span><button type="button" data-act="${a}" aria-label="${t}">${n ? more : 'Agregar'}</button></li>`).join('')}</ol></section>`;
+  };
+
+  /* ---------- Formularios ---------- */
+  const opts = (list, val) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const fld = (l, n, v, o = '') => `<label class="fld">${l}<input id="f-${n}" name="${n}" value="${esc(v ?? '')}" autocomplete="off" ${o}></label>`;
+  const where = c => [SC.DIAL[c.day], c.place].filter(Boolean).map(esc).join(', ');
+  const days = v => opts(SC.DIAL.map((d, n) => [n, d]), v);
+  /* La compañía se puede crear aquí mismo, y lo que el cliente ya debía queda como su primer saldo */
+  const clientFields = (id, co) => {
+    const c = id ? SC.by('clients', id) : {}, cos = SC.companies().sort((a, b) => a.name.localeCompare(b.name, 'es')), none = !cos.length;
+    return `${fld('Nombre completo', 'name', c.name, 'required autocapitalize="words" enterkeyhint="next"')}${fld('Teléfono', 'phone', c.phone, 'type="tel" required')}
+      ${none ? '' : `<label class="fld">Compañía donde trabaja<select id="f-companyId" name="companyId" required>${opts([...(c.companyId || co || cos.length < 2 ? [] : [['', 'Elige la compañía']]), ...cos.map(x => [x.id, x.name]), ['nueva', 'Agregar otra compañía…']], c.companyId || co || (cos.length < 2 ? cos[0].id : ''))}</select></label>`}
+      <div class="pair" id="nueva" ${none ? '' : 'hidden'}>${fld('Compañía', 'coName', '', none ? 'required' : 'disabled required')}<label class="fld">Día que cobras ahí<select id="f-coDay" name="coDay">${days(SC.dow(SC.today()))}</select></label></div>
+      ${id && SC.S.sales.some(v => v.old && v.clientId === c.id) ? '' : `<fieldset class="antes"><legend>¿Ya te debe de antes? <small>Opcional</small></legend><div class="pair">${fld('Cuánto te debe', 'oldTotal', '', 'inputmode="decimal" placeholder="$0"')}${fld('Te paga por semana', 'oldQuota', '', 'inputmode="decimal" placeholder="$0"')}</div></fieldset>`}
+      <label class="fld">Notas<textarea id="f-notes" name="notes" rows="2">${esc(c.notes || '')}</textarea></label>`;
+  };
+  /* Estas dos regresan los datos listos para guardar, o [campo, aviso] si algo está mal */
+  const clientData = (v, id) => {
+    const d = { name: v.name.trim(), phone: v.phone.trim(), notes: v.notes.trim() }, total = SC.num(v.oldTotal), quota = SC.num(v.oldQuota); if (id) d.id = Number(id);
+    if (!d.name) return ['#f-name', 'Escribe el nombre.'];
+    if (v.coName !== undefined) { if (!v.coName.trim()) return ['#f-coName', 'Escribe el nombre de la compañía.']; d.company = { name: v.coName.trim(), place: '', day: Number(v.coDay) }; } else d.companyId = Number(v.companyId);
+    if (total < 0 || (!total && String(v.oldTotal || v.oldQuota || '').trim())) return ['#f-oldTotal', 'Escribe cuánto te debe.'];
+    if (total) { if (quota < 0) return ['#f-oldQuota', 'Revisa esta cantidad.']; d.old = { total: Math.round(total * 100) / 100, quota: Math.min(total, quota || SC.quotaFor(total, SC.S.settings.weeks)) }; }
+    return d;
+  };
+  const size = (z, k, n) => `<label class="fld">${esc(z)}${n == null ? '' : ` <small>hay ${n}</small>`}<input id="f-z${k}" name="z:${esc(z)}" inputmode="numeric" placeholder="0" autocomplete="off"></label>`;
+  const sizeInputs = (cat, stock) => `<div class="szs">${[...new Set([...Object.keys(stock || {}), ...SC.sizesFor(cat)])].sort(SC.bySize).map((z, k) => size(z, k, stock && (stock[z] || 0))).join('')}</div><div class="otra"><label class="fld">¿Falta una talla?<input id="f-otra" maxlength="12" autocomplete="off" placeholder="XXL, 9.5, 32"></label><button type="button" data-act="otra-talla">Agregar</button></div>`;
+  const addSize = root => {
+    const f = root.querySelector('#f-otra'), z = f.value.replace(/_{2,}/g, '').trim(), box = root.querySelector('.szs'); if (!z) return f.focus();
+    const had = [...box.querySelectorAll('input')].find(x => SC.norm(x.name) === SC.norm('z:' + z)); if (!had) box.insertAdjacentHTML('beforeend', size(z, box.children.length)); f.value = ''; (had || box.lastElementChild.querySelector('input')).focus();
+  };
+  const loose = root => root.querySelector('#f-otra')?.value.trim() && ['#f-otra', 'Toca «Agregar» y escribe cuántas hay de esta talla.'];
+  const productData = (v, id, root) => {
+    const p = { name: v.name.trim(), brand: v.brand.trim(), cost: SC.num(v.cost), price: SC.num(v.price), min: Math.max(0, Math.round(SC.num(v.min))) };
+    if (!p.name) return ['#f-name', 'Escribe el nombre.']; if (!p.brand) return ['#f-brand', 'Escribe la marca.']; if (!(p.cost >= 0)) return ['#f-cost', 'Revisa el costo.']; if (!(p.price > 0)) return ['#f-price', 'Revisa el precio.'];
+    if (id) return { ...p, id: Number(id) }; const lost = loose(root); if (lost) return lost;
+    const all = Object.entries(v).filter(([k]) => k.startsWith('z:')).map(([k, x]) => [k.slice(2), x.trim()]), some = all.filter(x => x[1] !== '');   // si llenó algunas tallas, solo maneja esas
+    return { ...p, cat: v.cat, stock: Object.fromEntries((some.length ? some : all).map(([z, x]) => [z, Math.max(0, Math.round(Number(x)) || 0)])) };
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'f-otra') { e.preventDefault(); addSize(e.target.form); } });
+  document.addEventListener('change', e => { if (e.target.id !== 'f-companyId') return; const on = e.target.value === 'nueva', f = document.getElementById('f-coName'); document.getElementById('nueva').hidden = !on; f.disabled = !on; if (on) f.focus(); });
+
+  /* ---------- Cuenta, respaldo y borrar, iguales en las dos versiones ---------- */
+  let file = null;
+  const useFile = o => { SC.act.restore(file); file = null; o.close(); o.toast('Respaldo abierto. Tus datos ya están aquí.', 1); };
+  const pickFile = async (el, o) => {
+    const x = el.files[0] && SC.read(await el.files[0].text()); el.value = ''; if (!x) return o.toast('Ese archivo no es un respaldo de El Chapulín.'); file = x;
+    ['companies', 'clients', 'products', 'sales'].some(k => SC.S[k].length) ? o.ask({ t: '¿Cambiar todo por el respaldo?', s: 'Lo que tienes ahora se reemplaza con lo del archivo, en el teléfono y en la computadora.', yes: 'Usar el respaldo', a: 'use-file' }) : useFile(o);
+  };
+  const dataActs = o => ({
+    'use-file': () => useFile(o), backup: () => o.toast(SC.backup()), password: async () => o.toast(await NUBE.reset()),
+    logout: async d => { if (!d.yes) return o.ask({ t: '¿Cerrar sesión?', s: 'Tus datos se quedan en la nube. Para volver a entrar vas a necesitar internet y tu contraseña.', yes: 'Cerrar sesión', a: 'logout' }); o.close(); const t = await NUBE.logout(); if (t) o.toast(t); },
+    'del-company': d => { const c = SC.by('companies', d.id); if (!d.yes) return o.ask({ t: `¿Borrar ${esc(c.name)}?`, s: 'Se quita de tu ruta. Lo que ya entró de ahí se queda en tus cuentas.', yes: 'Borrar compañía', a: 'del-company', id: d.id }); o.close(); o.left('companias'); SC.act.removeCompany(d.id); o.toast('Compañía borrada.', 1); },
+    'del-product': d => { const p = SC.product(d.id); if (!d.yes) return o.ask({ t: `¿Borrar ${esc(p.name)} ${esc(p.brand)}?`, s: `${p.total ? `Todavía hay ${plural(p.total, 'pieza', 'piezas')}. ` : ''}Se quita de tu inventario. Lo que ya vendiste se queda en tus cuentas.`, yes: 'Borrar producto', a: 'del-product', id: d.id }); o.close(); SC.act.removeProduct(d.id); o.toast('Producto borrado.', 1); },
+  });
+
+  const hosted = /^https?:$/.test(location.protocol);
+  return { PARTS, nice, parts, flows, chart, balance, methods, kpis, picker, calendar, periodActs, what, terms, lines, cancelText, steps, opts, fld, where, days, clientFields, clientData, sizeInputs, addSize, loose, productData, pickFile, dataActs, hosted };
 })();

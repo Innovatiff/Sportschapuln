@@ -27,6 +27,8 @@ const ICON = (() => {
     more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     pin: '<path d="M12 21c4.500-4.600 6.800-8 6.800-11a6.800 6.800 0 0 0-13.600 0c0 3 2.300 6.400 6.800 11z"/><circle cx="12" cy="10" r="2.400"/>',
     back: '<path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/>',
+    cloud: '<path d="M7.200 18.500a4.200 4.200 0 0 1-.4-8.400 5.600 5.600 0 0 1 10.800 1.100 3.700 3.700 0 0 1-.3 7.300z"/>', cloudoff: '<path d="M7.200 18.500a4.200 4.200 0 0 1-.4-8.400M9.300 7.200a5.600 5.600 0 0 1 8.300 4 3.700 3.700 0 0 1 2.300 5.700M16.500 18.500H7.200M4 4l16 16"/>',
+    out: '<path d="M10 4.500H5.500v15H10M10 12h10M16 8l4 4-4 4"/>',
     del: '<path d="M8.500 5.500H21v13H8.500L3 12zM12 9.500l5 5M17 9.500l-5 5"/>',
   };
   /* Prendas: siluetas rellenas con una línea clara para dar volumen */
@@ -43,6 +45,7 @@ const ICON = (() => {
     Balón: '<circle cx="24" cy="24" r="18"/><path class="k" d="m24 16 7.500 5.500-2.900 8.800h-9.200l-2.900-8.800zM24 16V7M31.500 21.500l9-3M28.600 30.300l5.400 7.500M19.400 30.300 14 37.800M16.500 21.500l-9-3"/>',
     Mochila: '<path d="M17 11c0-9 14-9 14 0 5 1.500 7 5 7 10v17c0 2-1 3-3 3H13c-2 0-3-1-3-3V21c0-5 2-8.500 7-10z"/><path class="k" d="M20.500 10.500c0-4 7-4 7 0M15 27h18v9H15zM22 27v4M15 20h18"/>',
   };
+  wear.Otro = wear.Mochila;
   const i = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${line[n] || ''}</svg>`;
   const garment = n => `<svg class="w" viewBox="0 0 48 48" aria-hidden="true">${wear[n] || wear.Playera}</svg>`;
   const logo = (c = '') => `<svg class="logo ${c}" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">

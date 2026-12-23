@@ -30,11 +30,12 @@ a{color:inherit}
 .ava{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--red-soft);color:var(--red-ink);font-weight:750;font-size:14px;flex:none}
 .meter{height:8px;border-radius:9px;background:var(--track);overflow:hidden}.meter>i{display:block;height:100%;border-radius:9px;background:var(--red);transition:width .5s cubic-bezier(.2,.8,.2,1)}
 .meter.on{background:#0000003d}.meter.on>i{background:#fff}
+[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* Dinero que entró: tres partes con el mismo color en todas las pantallas */
 .k-abonos{background:var(--k-abonos)}.k-contado{background:var(--k-contado)}.k-enganches{background:var(--k-enganches)}
-.parts{display:flex;flex-wrap:wrap;gap:8px 26px}.parts dt{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink-2)}.parts dt i{width:12px;height:12px;border-radius:3px}.parts dd{font-weight:750;font-size:18px}
+.parts{display:flex;flex-wrap:wrap;gap:8px 26px}.parts dt{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--ink-2)}.parts dt i{width:12px;height:12px;border-radius:3px}.parts+.dim{margin-top:14px}.parts dd{font-weight:750;font-size:18px}
 .cols{position:relative;display:flex}.grid{position:absolute;display:flex;flex-direction:column;justify-content:space-between}.grid span{height:0;border-top:1px solid var(--line)}.grid em{position:absolute;transform:translateY(-50%);font-style:normal;font-size:13px;color:var(--ink-2);background:var(--bg);padding-right:8px}
 .col{flex:1;display:flex;flex-direction:column;position:relative;border-radius:8px}.plot{flex:1;position:relative;display:block}
 .stk{position:absolute;bottom:0;left:50%;width:min(26px,64%);transform:translateX(-50%);display:flex;flex-direction:column-reverse;gap:2px;border-radius:4px 4px 0 0;overflow:hidden}.stk i{flex-basis:0;min-height:2px}.thin .stk{width:min(16px,72%)}
@@ -50,3 +51,21 @@ a{color:inherit}
 .week,.days-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}.week{font-size:13px;color:var(--ink-2);padding:6px 0}.days-g{row-gap:3px}
 .days-g button{height:44px;text-align:center;font-weight:600;border-radius:11px;font-variant-numeric:tabular-nums}.days-g button:hover:not(:disabled){background:var(--wash-2)}.days-g .mid{background:var(--red-soft);border-radius:0}.days-g .on{background:var(--red)!important;color:#fff;font-weight:800}.days-g .tod{box-shadow:inset 0 0 0 2px var(--red)}.days-g button:disabled{opacity:.3}
 .calmsg{text-align:center;min-height:24px}
+
+/* Entrada: cuenta, carga y avisos */
+#puerta{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;background:var(--bg);overflow:auto;transition:opacity .35s}#puerta.ido{opacity:0;pointer-events:none}
+.pm{flex:none;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--red);color:#fff;padding:36px 24px;--logo-cut:var(--red)}.pm .logo{display:block;width:150px}.pm b{font-size:25px;font-weight:850;font-stretch:84%}
+.cargando .pm,.espera .pm{flex:1}.cargando .logo,.espera .logo{animation:salto 1.100s cubic-bezier(.3,0,.3,1) infinite}@keyframes salto{0%,55%,100%{transform:none}20%{transform:translateY(-22px) rotate(-5deg)}40%{transform:none}}
+.espera .pb{background:var(--red);color:#fff;text-align:center;padding:0 32px 18vh;font-weight:600}
+.entrar .pb,.aviso .pb{flex:1;display:grid;align-content:start;justify-items:center;padding:34px 24px}.entrar form,.aviso .pb{gap:16px}.entrar form{display:grid;width:min(100%,380px)}#puerta h1{font-size:29px;margin-bottom:4px}.aviso .pb{text-align:center}.aviso .pb>*{max-width:420px}
+#puerta .btn{width:100%;min-height:52px;font-size:17px}.aviso .btn{max-width:320px!important}#puerta .fld input{height:50px;font-size:16px}#puerta .lk{color:var(--red-ink);font-weight:650;min-height:44px;text-align:center}
+.pw{position:relative;display:block}#puerta .pw input{padding-right:86px}.pw button{position:absolute;right:5px;bottom:5px;height:40px;padding:0 12px;border-radius:9px;color:var(--red-ink);font-weight:650;font-size:14px}
+.pe{color:var(--late);font-weight:600;font-size:15px}.pe:empty{display:none}.pe.ok{color:var(--ok)}
+.nube{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.nube.off{font-weight:700}
+
+/* Primeros pasos, y campos que comparten las dos versiones */
+.first{counter-reset:paso;display:grid;gap:10px;margin:0;padding:0;list-style:none}.first li{counter-increment:paso;display:flex;align-items:center;gap:14px;padding:15px 16px;border:1px solid var(--line);border-radius:16px}.first li>span{flex:1}.first small{display:block;color:var(--ink-2);font-size:14px;line-height:1.35;margin-top:1px}
+.first li::before{content:counter(paso);display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--red-soft);color:var(--red-ink);font-weight:800}.first .hecho::before{display:none}.first li>.i{width:36px;height:36px;padding:8px;border-radius:50%;background:var(--ok-bg);color:var(--ok);stroke-width:3}
+.first button{flex:none;min-height:44px;padding:0 16px;border-radius:12px;background:var(--red);color:#fff;font-weight:700}.first .hecho button{background:var(--red-soft);color:var(--red-ink)}
+.antes{border:1px solid var(--line);border-radius:14px;margin:0;padding:12px 14px 14px;min-width:0}.antes legend{padding:0 6px;margin-left:-6px;font-weight:700}.antes legend small{display:inline;font-weight:400;color:var(--ink-2)}
+.otra{display:flex;align-items:flex-start;gap:10px;margin-top:12px}.otra .fld{flex:1}.otra button{flex:none;margin-top:26px;height:44px;padding:0 16px;border-radius:11px;background:var(--red-soft);color:var(--red-ink);font-weight:700}
